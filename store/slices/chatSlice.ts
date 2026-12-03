@@ -60,7 +60,7 @@ const chatSlice = createSlice({
     },
     updateUserStatus: (
       state,
-      action: PayloadAction<{ userId: string; status: "online" | "offline" | "typing" }>,
+      action: PayloadAction<{ userId: string; status: "online" | "offline" }>,
     ) => {
       state.conversations.forEach((conv) => {
         conv.participants.forEach((p) => {
