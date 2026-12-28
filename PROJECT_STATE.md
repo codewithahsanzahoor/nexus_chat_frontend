@@ -1,7 +1,7 @@
 # Nexus Chat — Project State
 
 > Last Updated: <YYYY-MM-DD>
-> Current Stage: Stage 4 — Frontend Session & Messaging Correctness
+> Current Stage: Stage 5 — Frontend Features
 > Overall Status: 🟠 In Progress
 
 ## Stack
@@ -109,3 +109,14 @@ Frontend (.env): `VITE_API_URL`, `VITE_SOCKET_URL`, `GEMINI_API_KEY`
 - `typing`/`stop_typing` also require membership and emit server-side `{ conversationId, userId }`; DB status updates retained.
 - **New socket contract (frontend must be updated in Stage 4):** client must connect with `auth: { token }` (JWT), emit `send_message` with `{ conversationId, text }` only, and render messages from `receive_message`'s `message` field. Current frontend sends a client-built message object and relies on echo — it will break until Stage 4 updates it.
 - REST endpoints unchanged; no schema changes; `tsc` build passes.
+
+### 2026-12-28 — Stage 4: Frontend Session & Messaging Correctness
+- BUG-07: `handleSendMessage` now dispatches `addMessage` with the REST-saved message (formatted `timestamp`) and emits the new Stage-3 contract `send_message` `{ conversationId, text }`; `chatSlice.addMessage` dedupes by `_id` and maintains `conv.lastMessage`.
+- BUG-08: Added `socket.on('connect')` handler that re-emits `join_user` and re-joins every conversation room (reads fresh state via `store.getState()`); socket now connects with `auth: { token }` for the Stage-3 JWT handshake.
+- BUG-09: Chat input emits `typing` debounced 500ms and `stop_typing` after 2s idle or immediately on send; timers cleaned up on unmount and conversation change.
+- BUG-10: `SettingsModal` email field uses `user.email || ''` instead of the hardcoded address.
+- BUG-11: Added `reset` reducer to `chatSlice`; logout button dispatches `logout()` + `reset()`.
+- BUG-12: Sidebar shows `conv.lastMessage?.text` (fallback: last of `conv.messages`, else "No messages") and formats time via `formatLastMessageTime` (HH:MM today / "Yesterday" / DD/MM). Backend `lastMessage` field supported via new optional `Conversation.lastMessage` type; backend not in this repo so frontend fallback used.
+- BUG-13: `user_status_changed` triggers a throttled (5s) `fetchAllUsers()` when the userId is unknown to `allUsers`.
+- BUG-19: `receive_message` from the other participant clears the typing indicator; `updateUserStatus` already no-ops for unknown participants.
+- Types: `Message.createdAt?` and `Conversation.lastMessage?` added. `vite build` passes; two pre-existing `import.meta.env` tsc errors remain (missing vite/client types).

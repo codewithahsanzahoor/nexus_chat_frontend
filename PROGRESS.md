@@ -8,7 +8,7 @@
 | M1 | Auth & config hardening | 1 | ✅ | 2026-12-28 |
 | M2 | REST API authorization + validation | 2 | ✅ | 2026-12-28 |
 | M3 | Socket.IO auth + membership | 3 | ✅ | 2026-12-28 |
-| M4 | Frontend session & messaging correctness | 4 | ⬜ | — |
+| M4 | Frontend session & messaging correctness | 4 | ✅ | 2026-12-28 |
 | M5 | Frontend features (direct chat, unread, typing) | 5 | ⬜ | — |
 | M6 | Gemini proxy (key off client) | 6 | ⬜ | — |
 | M7 | Infra hardening + tests | 7 | ⬜ | — |
@@ -56,14 +56,14 @@ Issues: SEC-01, SEC-02, SEC-03
 
 ### Stage 4 — Frontend Session & Messaging Correctness
 Issues: BUG-07, BUG-08, BUG-09, BUG-10, BUG-11, BUG-12, BUG-13, BUG-19
-- [ ] Send message: local add from REST response + dedupe by `_id`
-- [ ] Re-join rooms on `socket.on('connect')`
-- [ ] Typing emit debounce + stop on send
-- [ ] `SettingsModal` use `user.email`
-- [ ] Logout resets `chatSlice`
-- [ ] Sidebar last message + formatted time
-- [ ] Refresh users on status events for unknown users
-- [ ] Handle unknown user in `user_status_changed`
+- [x] Send message: local add from REST response + dedupe by `_id`
+- [x] Re-join rooms on `socket.on('connect')`
+- [x] Typing emit debounce + stop on send
+- [x] `SettingsModal` use `user.email`
+- [x] Logout resets `chatSlice`
+- [x] Sidebar last message + formatted time
+- [x] Refresh users on status events for unknown users
+- [x] Handle unknown user in `user_status_changed`
 
 ### Stage 5 — Frontend Features
 Issues: FEAT-01, FEAT-06, FEAT-07, FEAT-10, FEAT-11

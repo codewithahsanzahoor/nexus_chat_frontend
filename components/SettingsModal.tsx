@@ -67,7 +67,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ user, onClose, onSave }) 
                 <input 
                   className="w-full bg-transparent border border-primary/10 rounded-lg py-3 pl-12 pr-4 text-primary/40 cursor-not-allowed"
                   disabled
-                  value="alex.rivers@stack.io"
+                  value={user.email || ''}
                 />
               </div>
               <p className="text-[10px] text-primary/30 px-1 italic">Email cannot be changed from profile settings.</p>

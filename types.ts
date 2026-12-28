@@ -18,6 +18,7 @@ export interface Message {
   senderId: string;
   text: string;
   timestamp: string;
+  createdAt?: string;
   status: 'sent' | 'delivered' | 'read';
 }
 
@@ -28,6 +29,7 @@ export interface Conversation {
   messages: Message[];
   unreadCount: number;
   lastMessageTime: string;
+  lastMessage?: { text: string; senderId: string; createdAt: string };
   groupName?: string;
 }
 

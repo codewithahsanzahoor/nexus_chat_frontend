@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState, AppDispatch } from './store/store';
 import { loginStart, loginSuccess, loginFail, logout } from './store/slices/authSlice';
-import { setConversations, setMessages, setActiveConversation, addMessage, setLoading, updateUserStatus } from './store/slices/chatSlice';
+import { setConversations, setMessages, setActiveConversation, addMessage, setLoading, updateUserStatus, reset as resetChat } from './store/slices/chatSlice';
+import { store } from './store/store';
 import api from './services/api';
 import socket from './services/socket';
 import { Message, Conversation, User } from './types';
@@ -11,7 +12,7 @@ import CreateGroupModal from './components/CreateGroupModal';
 
 const App: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
-  const { user: currentUser, isLoggedIn, isLoading: authLoading } = useSelector((state: RootState) => state.auth);
+  const { user: currentUser, token, isLoggedIn, isLoading: authLoading } = useSelector((state: RootState) => state.auth);
   const { conversations, activeConversationId, isLoading: chatLoading } = useSelector((state: RootState) => state.chat);
 
   const [inputText, setInputText] = useState('');
@@ -26,6 +27,69 @@ const App: React.FC = () => {
   const [allUsers, setAllUsers] = useState<User[]>([]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const typingEmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopTypingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastUsersFetchRef = useRef(0);
+  const allUsersRef = useRef<User[]>([]);
+
+  useEffect(() => {
+    allUsersRef.current = allUsers;
+  }, [allUsers]);
+
+  const clearTypingTimers = useCallback(() => {
+    if (typingEmitTimerRef.current) {
+      clearTimeout(typingEmitTimerRef.current);
+      typingEmitTimerRef.current = null;
+    }
+    if (stopTypingTimerRef.current) {
+      clearTimeout(stopTypingTimerRef.current);
+      stopTypingTimerRef.current = null;
+    }
+  }, []);
+
+  const emitStopTyping = useCallback((conversationId: string) => {
+    socket.emit('stop_typing', { conversationId });
+  }, []);
+
+  const scheduleStopTyping = useCallback((conversationId: string) => {
+    if (stopTypingTimerRef.current) clearTimeout(stopTypingTimerRef.current);
+    stopTypingTimerRef.current = setTimeout(() => {
+      emitStopTyping(conversationId);
+      stopTypingTimerRef.current = null;
+    }, 2000);
+  }, [emitStopTyping]);
+
+  const handleInputChange = useCallback((value: string, conversationId: string | null) => {
+    setInputText(value);
+    if (!conversationId) return;
+    if (typingEmitTimerRef.current) clearTimeout(typingEmitTimerRef.current);
+    typingEmitTimerRef.current = setTimeout(() => {
+      socket.emit('typing', { conversationId });
+      typingEmitTimerRef.current = null;
+    }, 500);
+    scheduleStopTyping(conversationId);
+  }, [scheduleStopTyping]);
+
+  useEffect(() => () => clearTypingTimers(), [clearTypingTimers]);
+
+  useEffect(() => {
+    clearTypingTimers();
+  }, [activeConversationId, clearTypingTimers]);
+
+  const formatLastMessageTime = (value?: string): string => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const thatDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const diffDays = Math.round((today.getTime() - thatDay.getTime()) / 86400000);
+    if (diffDays === 0) {
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    if (diffDays === 1) return 'Yesterday';
+    return date.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+  };
 
   const activeConversation = conversations.find(c => c._id === activeConversationId);
   const otherParticipant = activeConversation?.participants.find(p => p._id !== currentUser?._id);
@@ -40,6 +104,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (isLoggedIn && currentUser) {
+      socket.auth = { token };
       socket.connect();
       socket.emit('join_user', currentUser._id);
       fetchConversations();
@@ -47,12 +112,25 @@ const App: React.FC = () => {
     } else {
       socket.disconnect();
     }
-  }, [isLoggedIn, currentUser]);
+  }, [isLoggedIn, currentUser, token]);
 
   useEffect(() => {
+    socket.on('connect', () => {
+      const state = store.getState();
+      if (state.auth.user) {
+        socket.emit('join_user', state.auth.user._id);
+      }
+      state.chat.conversations.forEach((conv) => {
+        socket.emit('join_conversation', conv._id);
+      });
+    });
+
     socket.on('receive_message', (data: { conversationId: string; message: Message }) => {
       console.log('Message Received:', data);
       dispatch(addMessage(data));
+      if (data.message.senderId !== currentUser?._id && data.conversationId === activeConversationId) {
+        setIsTyping(false);
+      }
     });
 
     socket.on('user_typing', (data: { conversationId: string; isTyping: boolean }) => {
@@ -65,14 +143,20 @@ const App: React.FC = () => {
       console.log('Status Changed:', data);
       dispatch(updateUserStatus(data));
       setAllUsers(prev => prev.map(u => u._id === data.userId ? { ...u, status: data.status } : u));
+      const known = allUsersRef.current.some(u => u._id === data.userId);
+      if (!known && Date.now() - lastUsersFetchRef.current > 5000) {
+        lastUsersFetchRef.current = Date.now();
+        fetchAllUsers();
+      }
     });
 
     return () => {
+      socket.off('connect');
       socket.off('receive_message');
       socket.off('user_typing');
       socket.off('user_status_changed');
     };
-  }, [dispatch, activeConversationId]);
+  }, [dispatch, activeConversationId, currentUser]);
 
   useEffect(() => {
     // Join all conversation rooms
@@ -159,8 +243,13 @@ const App: React.FC = () => {
 
       socket.emit('send_message', {
         conversationId: activeConversationId,
-        message: messageData
+        text: inputText
       });
+
+      dispatch(addMessage({ conversationId: activeConversationId, message: messageData }));
+
+      clearTypingTimers();
+      emitStopTyping(activeConversationId);
 
       setInputText('');
     } catch (error) {
@@ -298,7 +387,7 @@ const App: React.FC = () => {
                 <span className="material-icons-round">edit_square</span>
               </button>
               <button 
-                onClick={() => dispatch(logout())}
+                onClick={() => { dispatch(logout()); dispatch(resetChat()); }}
                 className="p-2 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 transition-all"
               >
                 <span className="material-icons-round">logout</span>
@@ -339,10 +428,10 @@ const App: React.FC = () => {
                   <div className="flex justify-between items-center mb-0.5">
                     <h3 className="font-semibold text-sm truncate text-white">{conv.type === 'group' ? conv.groupName : participant.name}</h3>
                     <span className={`text-[10px] ${isActive ? 'text-primary font-medium' : 'text-slate-500'}`}>
-                      {conv.lastMessageTime}
+                      {formatLastMessageTime(conv.lastMessage?.createdAt || conv.lastMessageTime)}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 truncate">{lastMsg?.text || 'No messages'}</p>
+                  <p className="text-xs text-slate-400 truncate">{conv.lastMessage?.text || lastMsg?.text || 'No messages'}</p>
                 </div>
               </div>
             );
@@ -431,7 +520,7 @@ const App: React.FC = () => {
               <div className="max-w-4xl mx-auto flex items-center gap-3 bg-surface-dark border border-border-dark p-2 rounded-2xl shadow-xl">
                 <input 
                   value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
+                  onChange={(e) => handleInputChange(e.target.value, activeConversationId)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
                   className="flex-1 bg-transparent border-none focus:ring-0 text-sm py-2 px-4 text-slate-200" 
                   placeholder="Type your message..." 

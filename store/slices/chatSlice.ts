@@ -48,10 +48,17 @@ const chatSlice = createSlice({
       );
       if (conv) {
         if (!conv.messages) conv.messages = [];
+        if (conv.messages.some((m) => m._id === action.payload.message._id)) return;
         conv.messages.push(action.payload.message);
         conv.lastMessageTime = action.payload.message.timestamp;
+        conv.lastMessage = {
+          text: action.payload.message.text,
+          senderId: action.payload.message.senderId,
+          createdAt: action.payload.message.createdAt || "",
+        };
       }
     },
+    reset: () => initialState,
     setLoading: (state, action: PayloadAction<boolean>) => {
       state.isLoading = action.payload;
     },
@@ -81,6 +88,7 @@ export const {
   setLoading,
   setError,
   updateUserStatus,
+  reset,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;
