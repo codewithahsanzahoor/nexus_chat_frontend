@@ -1,7 +1,7 @@
 # Nexus Chat — Project State
 
 > Last Updated: <YYYY-MM-DD>
-> Current Stage: Stage 5 — Frontend Features
+> Current Stage: Stage 6 — Gemini Proxy
 > Overall Status: 🟠 In Progress
 
 ## Stack
@@ -80,6 +80,14 @@ Frontend (.env): `VITE_API_URL`, `VITE_SOCKET_URL`, `GEMINI_API_KEY`
 - Socket auth: ✅
 - REST authz: ❌
 ## Changelog
+
+### 2026-12-28 — Stage 5: Frontend Features
+- FEAT-01: Added "New Chat" button in sidebar footer and new `components/NewChatModal.tsx` (glass-effect styled, lists `allUsers` from `/auth/users` with online status). Selecting a user POSTs `/chat/conversations` `{ type:'direct', participants:[user._id] }`, adds the returned conversation if new, and activates it.
+- FEAT-06: `chatSlice` gained `incrementUnread`, `clearUnread`, and `markMessagesRead` reducers; `setConversations` defaults `unreadCount` to 0 and `setActiveConversation` clears it. `receive_message` dispatches `incrementUnread` for messages from others in non-active conversations; sidebar shows a red badge with `conv.unreadCount` and clicking a conversation dispatches `clearUnread`.
+- FEAT-07: Read receipts — when the active conversation has incoming messages with `status !== 'read'`, the frontend calls `PUT /chat/messages/:conversationId/read` (backend endpoint to be added in backend repo; expected to `updateMany` status to `read` and emit `messages_read { conversationId }`). New `messages_read` socket listener dispatches `markMessagesRead`; self-triggered echoes are suppressed via `pendingReadReceiptsRef`. Message bubbles now render status ticks: `done` (sent), dim `done_all` (delivered), primary `done_all` (read).
+- FEAT-10: Login/signup screen renders `auth.error` (`text-red-400`) under the submit button; new `clearError` authSlice action dispatched on Login/Sign Up mode switch.
+- FEAT-11: `theme` state initializes from `localStorage.getItem('theme')` (fallback `'dark'`) and persists via `localStorage.setItem('theme', theme)` in the theme `useEffect`.
+- `vite build` passes.
 
 ### 2026-12-28 — Stage 1: Auth & Config Hardening
 - SEC-06: Added `config/env.ts` with fail-fast env validation; `JWT_SECRET` is now required (no `'secret'` fallback) in `authMiddleware` and `authController`.

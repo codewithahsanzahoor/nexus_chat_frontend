@@ -67,11 +67,11 @@ Issues: BUG-07, BUG-08, BUG-09, BUG-10, BUG-11, BUG-12, BUG-13, BUG-19
 
 ### Stage 5 — Frontend Features
 Issues: FEAT-01, FEAT-06, FEAT-07, FEAT-10, FEAT-11
-- [ ] Direct chat creation UI (user list → new conversation)
-- [ ] Unread count badge
-- [ ] Read receipt update (delivered/read)
-- [ ] Show `auth.error` in login UI
-- [ ] Theme persistence (localStorage)
+- [x] Direct chat creation UI (user list → new conversation)
+- [x] Unread count badge
+- [x] Read receipt update (delivered/read)
+- [x] Show `auth.error` in login UI
+- [x] Theme persistence (localStorage)
 
 ### Stage 6 — Gemini Proxy
 Issues: SEC-10, FEAT-05

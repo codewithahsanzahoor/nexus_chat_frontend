@@ -1,25 +1,30 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState, AppDispatch } from './store/store';
-import { loginStart, loginSuccess, loginFail, logout } from './store/slices/authSlice';
-import { setConversations, setMessages, setActiveConversation, addMessage, setLoading, updateUserStatus, reset as resetChat } from './store/slices/chatSlice';
+import { loginStart, loginSuccess, loginFail, clearError, logout } from './store/slices/authSlice';
+import { setConversations, setMessages, setActiveConversation, addMessage, incrementUnread, clearUnread, markMessagesRead, setLoading, updateUserStatus, reset as resetChat } from './store/slices/chatSlice';
 import { store } from './store/store';
 import api from './services/api';
 import socket from './services/socket';
 import { Message, Conversation, User } from './types';
 import SettingsModal from './components/SettingsModal';
 import CreateGroupModal from './components/CreateGroupModal';
+import NewChatModal from './components/NewChatModal';
 
 const App: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
-  const { user: currentUser, token, isLoggedIn, isLoading: authLoading } = useSelector((state: RootState) => state.auth);
+  const { user: currentUser, token, isLoggedIn, isLoading: authLoading, error: authError } = useSelector((state: RootState) => state.auth);
   const { conversations, activeConversationId, isLoading: chatLoading } = useSelector((state: RootState) => state.chat);
 
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('theme');
+    return saved === 'light' || saved === 'dark' ? saved : 'dark';
+  });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
+  const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('name@example.com');
   const [password, setPassword] = useState('password123');
@@ -31,6 +36,7 @@ const App: React.FC = () => {
   const stopTypingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastUsersFetchRef = useRef(0);
   const allUsersRef = useRef<User[]>([]);
+  const pendingReadReceiptsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     allUsersRef.current = allUsers;
@@ -100,6 +106,7 @@ const App: React.FC = () => {
     } else {
       document.documentElement.classList.remove('dark');
     }
+    localStorage.setItem('theme', theme);
   }, [theme]);
 
   useEffect(() => {
@@ -128,9 +135,21 @@ const App: React.FC = () => {
     socket.on('receive_message', (data: { conversationId: string; message: Message }) => {
       console.log('Message Received:', data);
       dispatch(addMessage(data));
-      if (data.message.senderId !== currentUser?._id && data.conversationId === activeConversationId) {
-        setIsTyping(false);
+      if (data.message.senderId !== currentUser?._id) {
+        if (data.conversationId === activeConversationId) {
+          setIsTyping(false);
+        } else {
+          dispatch(incrementUnread(data.conversationId));
+        }
       }
+    });
+
+    socket.on('messages_read', (data: { conversationId: string }) => {
+      if (pendingReadReceiptsRef.current.has(data.conversationId)) {
+        pendingReadReceiptsRef.current.delete(data.conversationId);
+        return;
+      }
+      dispatch(markMessagesRead(data.conversationId));
     });
 
     socket.on('user_typing', (data: { conversationId: string; isTyping: boolean }) => {
@@ -155,6 +174,7 @@ const App: React.FC = () => {
       socket.off('receive_message');
       socket.off('user_typing');
       socket.off('user_status_changed');
+      socket.off('messages_read');
     };
   }, [dispatch, activeConversationId, currentUser]);
 
@@ -201,6 +221,16 @@ const App: React.FC = () => {
         timestamp: new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }));
       dispatch(setMessages({ conversationId, messages: formattedMessages }));
+      const hasUnread = formattedMessages.some(
+        (msg: Message) => msg.senderId !== currentUser?._id && msg.status !== 'read'
+      );
+      if (hasUnread) {
+        pendingReadReceiptsRef.current.add(conversationId);
+        setTimeout(() => pendingReadReceiptsRef.current.delete(conversationId), 3000);
+        api.put(`/chat/messages/${conversationId}/read`).catch(() => {
+          pendingReadReceiptsRef.current.delete(conversationId);
+        });
+      }
     } catch (error) {
       console.error('Failed to fetch messages');
     }
@@ -272,6 +302,23 @@ const App: React.FC = () => {
     }
   };
 
+  const handleStartDirectChat = async (user: User) => {
+    try {
+      const { data } = await api.post('/chat/conversations', {
+        type: 'direct',
+        participants: [user._id]
+      });
+      if (!conversations.some(c => c._id === data._id)) {
+        dispatch(setConversations([data, ...conversations]));
+      }
+      dispatch(setActiveConversation(data._id));
+      dispatch(clearUnread(data._id));
+      setIsNewChatOpen(false);
+    } catch (error) {
+      console.error('Failed to start chat');
+    }
+  };
+
   if (!isLoggedIn) {
     return (
       <div className="min-h-screen flex items-center justify-center relative overflow-hidden bg-background-dark p-6">
@@ -290,13 +337,13 @@ const App: React.FC = () => {
           <div className="glass-effect rounded-xl p-8 shadow-2xl border border-primary/20">
             <div className="flex mb-8 bg-surface-dark/50 p-1 rounded-lg">
               <button 
-                onClick={() => setAuthMode('login')}
+                onClick={() => { setAuthMode('login'); dispatch(clearError()); }}
                 className={`flex-1 py-2 text-sm font-semibold rounded-md transition-all ${authMode === 'login' ? 'bg-primary text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'}`}
               >
                 Login
               </button>
               <button 
-                onClick={() => setAuthMode('signup')}
+                onClick={() => { setAuthMode('signup'); dispatch(clearError()); }}
                 className={`flex-1 py-2 text-sm font-semibold rounded-md transition-all ${authMode === 'signup' ? 'bg-primary text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'}`}
               >
                 Sign Up
@@ -354,6 +401,7 @@ const App: React.FC = () => {
                 <span>{authLoading ? 'Processing...' : (authMode === 'login' ? 'Sign In' : 'Create Account')}</span>
                 <span className="material-icons-round text-lg">login</span>
               </button>
+              {authError && <p className="text-red-400 text-sm text-center">{authError}</p>}
             </div>
           </div>
         </div>
@@ -413,7 +461,7 @@ const App: React.FC = () => {
             return (
               <div 
                 key={conv._id}
-                onClick={() => dispatch(setActiveConversation(conv._id))}
+                onClick={() => { dispatch(setActiveConversation(conv._id)); dispatch(clearUnread(conv._id)); }}
                 className={`flex items-center gap-4 p-3 rounded-xl cursor-pointer transition-all group ${
                   isActive ? 'bg-primary/10 border border-primary/20' : 'hover:bg-background-dark/50'
                 }`}
@@ -426,7 +474,14 @@ const App: React.FC = () => {
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex justify-between items-center mb-0.5">
-                    <h3 className="font-semibold text-sm truncate text-white">{conv.type === 'group' ? conv.groupName : participant.name}</h3>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h3 className="font-semibold text-sm truncate text-white">{conv.type === 'group' ? conv.groupName : participant.name}</h3>
+                      {conv.unreadCount > 0 && (
+                        <span className="flex-shrink-0 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">
+                          {conv.unreadCount}
+                        </span>
+                      )}
+                    </div>
                     <span className={`text-[10px] ${isActive ? 'text-primary font-medium' : 'text-slate-500'}`}>
                       {formatLastMessageTime(conv.lastMessage?.createdAt || conv.lastMessageTime)}
                     </span>
@@ -438,7 +493,14 @@ const App: React.FC = () => {
           })}
         </div>
 
-        <div className="p-6 border-t border-border-dark">
+        <div className="p-6 border-t border-border-dark space-y-3">
+          <button 
+            onClick={() => setIsNewChatOpen(true)}
+            className="w-full bg-surface-dark border border-primary/30 text-primary hover:bg-primary/10 font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all"
+          >
+            <span className="material-icons-round">chat</span>
+            <span>New Chat</span>
+          </button>
           <button 
             onClick={() => setIsCreateGroupOpen(true)}
             className="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg"
@@ -499,7 +561,13 @@ const App: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-1 mt-1">
                         <span className="text-[10px] text-slate-500">{msg.timestamp}</span>
-                        {isMe && <span className="material-icons-round text-[14px] text-primary">done_all</span>}
+                        {isMe && (
+                          <span className={`material-icons-round text-[14px] ${
+                            msg.status === 'read' ? 'text-primary' : 'text-slate-500'
+                          }`}>
+                            {msg.status === 'sent' || !msg.status ? 'done' : 'done_all'}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -577,6 +645,13 @@ const App: React.FC = () => {
           friends={allUsers}
           onClose={() => setIsCreateGroupOpen(false)}
           onCreate={handleCreateGroup}
+        />
+      )}
+      {isNewChatOpen && (
+        <NewChatModal
+          users={allUsers}
+          onClose={() => setIsNewChatOpen(false)}
+          onSelect={handleStartDirectChat}
         />
       )}
     </div>

@@ -23,6 +23,7 @@ const chatSlice = createSlice({
       state.conversations = action.payload.map((conv) => ({
         ...conv,
         messages: conv.messages || [],
+        unreadCount: conv.unreadCount || 0,
       }));
     },
     setMessages: (
@@ -38,6 +39,26 @@ const chatSlice = createSlice({
     },
     setActiveConversation: (state, action: PayloadAction<string | null>) => {
       state.activeConversationId = action.payload;
+      if (action.payload) {
+        const conv = state.conversations.find((c) => c._id === action.payload);
+        if (conv) conv.unreadCount = 0;
+      }
+    },
+    incrementUnread: (state, action: PayloadAction<string>) => {
+      const conv = state.conversations.find((c) => c._id === action.payload);
+      if (conv) conv.unreadCount = (conv.unreadCount || 0) + 1;
+    },
+    clearUnread: (state, action: PayloadAction<string>) => {
+      const conv = state.conversations.find((c) => c._id === action.payload);
+      if (conv) conv.unreadCount = 0;
+    },
+    markMessagesRead: (state, action: PayloadAction<string>) => {
+      const conv = state.conversations.find((c) => c._id === action.payload);
+      if (conv && conv.messages) {
+        conv.messages.forEach((m) => {
+          m.status = 'read';
+        });
+      }
     },
     addMessage: (
       state,
@@ -84,6 +105,9 @@ export const {
   setConversations,
   setMessages,
   setActiveConversation,
+  incrementUnread,
+  clearUnread,
+  markMessagesRead,
   addMessage,
   setLoading,
   setError,
