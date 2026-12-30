@@ -10,6 +10,7 @@ import { Message, Conversation, User } from './types';
 import SettingsModal from './components/SettingsModal';
 import CreateGroupModal from './components/CreateGroupModal';
 import NewChatModal from './components/NewChatModal';
+import { getGeminiResponse } from './services/geminiService';
 
 const App: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -258,12 +259,15 @@ const App: React.FC = () => {
   };
 
   const handleSendMessage = async () => {
-    if (!inputText.trim() || !activeConversationId || !currentUser) return;
+    const text = inputText.trim();
+    if (!text || !activeConversationId || !currentUser) return;
+
+    const isBotChat = activeConversation?.participants.some(p => p.isBot);
 
     try {
       const { data: savedMessage } = await api.post('/chat/messages', {
         conversationId: activeConversationId,
-        text: inputText
+        text
       });
 
       const messageData = {
@@ -273,7 +277,7 @@ const App: React.FC = () => {
 
       socket.emit('send_message', {
         conversationId: activeConversationId,
-        text: inputText
+        text
       });
 
       dispatch(addMessage({ conversationId: activeConversationId, message: messageData }));
@@ -282,6 +286,22 @@ const App: React.FC = () => {
       emitStopTyping(activeConversationId);
 
       setInputText('');
+
+      if (isBotChat) {
+        getGeminiResponse(activeConversationId, text)
+          .then(({ message }) => {
+            dispatch(addMessage({
+              conversationId: activeConversationId,
+              message: {
+                ...message,
+                timestamp: new Date(message.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              }
+            }));
+          })
+          .catch((error) => {
+            console.error('Bot reply failed:', error?.response?.data?.message || error);
+          });
+      }
     } catch (error) {
       console.error('Failed to send message');
     }

@@ -25,7 +25,7 @@ const NewChatModal: React.FC<NewChatModalProps> = ({ users, onClose, onSelect })
           {users.length === 0 && (
             <p className="text-sm text-slate-500 text-center py-8">No users available</p>
           )}
-          {users.map(user => (
+          {[...users].sort((a, b) => Number(!!b.isBot) - Number(!!a.isBot)).map(user => (
             <div
               key={user._id}
               onClick={() => onSelect(user)}

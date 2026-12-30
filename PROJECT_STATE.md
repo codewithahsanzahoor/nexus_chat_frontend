@@ -128,3 +128,10 @@ Frontend (.env): `VITE_API_URL`, `VITE_SOCKET_URL`, `GEMINI_API_KEY`
 - BUG-13: `user_status_changed` triggers a throttled (5s) `fetchAllUsers()` when the userId is unknown to `allUsers`.
 - BUG-19: `receive_message` from the other participant clears the typing indicator; `updateUserStatus` already no-ops for unknown participants.
 - Types: `Message.createdAt?` and `Conversation.lastMessage?` added. `vite build` passes; two pre-existing `import.meta.env` tsc errors remain (missing vite/client types).
+
+### 2026-12-30 — Stage 6: Gemini Proxy (frontend portion)
+- SEC-10: removed `define: { 'process.env.API_KEY'/'GEMINI_API_KEY' }` from `vite.config.ts` (and the now-unused `loadEnv`); removed `@google/genai` dependency; removed `GEMINI_API_KEY` from `.example.env`. No Gemini key reaches the browser bundle (verified `dist/` clean).
+- FEAT-05 frontend: `services/geminiService.ts` `getGeminiResponse(conversationId, prompt)` now POSTs `/ai/chat` via the axios `api` client and returns `{ reply, message }`; no direct Google calls.
+- `types.ts`: `User.isBot?: boolean` added. `NewChatModal` sorts bot users first so "Nexus Bot" is easy to start a chat with.
+- `App.tsx` `handleSendMessage`: when the active conversation includes a bot participant, calls `getGeminiResponse` after the user message is saved and dispatches `addMessage` with the persisted bot reply (deduped by `_id`; socket `receive_message` also delivers it).
+- `vite build` passes.

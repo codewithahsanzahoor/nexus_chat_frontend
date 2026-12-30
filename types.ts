@@ -10,6 +10,7 @@ export interface User {
   lastSeen?: string;
   role?: string;
   location?: string;
+  isBot?: boolean;
 }
 
 export interface Message {

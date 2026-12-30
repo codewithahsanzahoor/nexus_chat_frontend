@@ -1,27 +1,12 @@
+import api from './api';
+import { Message } from '../types';
 
-import { GoogleGenAI } from "@google/genai";
+export interface BotChatResponse {
+  reply: string;
+  message: Message;
+}
 
-const MODEL_NAME = 'gemini-3-flash-preview';
-
-export const getGeminiResponse = async (userPrompt: string): Promise<string> => {
-  const apiKey = process.env.API_KEY;
-  if (!apiKey) {
-    return "I'm sorry, I can't chat right now because the API key is missing.";
-  }
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: userPrompt,
-      config: {
-        systemInstruction: "You are Nexus Bot, a helpful and efficient assistant integrated into the Nexus Chat application. Keep responses concise, friendly, and tech-savvy. Use occasional emojis.",
-      }
-    });
-
-    return response.text || "I processed that, but I don't have a specific answer.";
-  } catch (error) {
-    console.error("Gemini API Error:", error);
-    return "Something went wrong while thinking. Blame the latency! 🚀";
-  }
+export const getGeminiResponse = async (conversationId: string, prompt: string): Promise<BotChatResponse> => {
+  const { data } = await api.post('/ai/chat', { conversationId, prompt });
+  return data;
 };
