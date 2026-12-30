@@ -52,11 +52,18 @@ const chatSlice = createSlice({
       const conv = state.conversations.find((c) => c._id === action.payload);
       if (conv) conv.unreadCount = 0;
     },
-    markMessagesRead: (state, action: PayloadAction<string>) => {
-      const conv = state.conversations.find((c) => c._id === action.payload);
+    markMessagesRead: (
+      state,
+      action: PayloadAction<{ conversationId: string; readerId: string }>,
+    ) => {
+      const conv = state.conversations.find(
+        (c) => c._id === action.payload.conversationId,
+      );
       if (conv && conv.messages) {
         conv.messages.forEach((m) => {
-          m.status = 'read';
+          if (m.senderId !== action.payload.readerId) {
+            m.status = 'read';
+          }
         });
       }
     },

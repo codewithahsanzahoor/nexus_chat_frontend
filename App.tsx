@@ -79,8 +79,15 @@ const App: React.FC = () => {
 
   useEffect(() => () => clearTypingTimers(), [clearTypingTimers]);
 
+  const prevConvRef = useRef<string | null>(null);
+
   useEffect(() => {
+    if (prevConvRef.current && prevConvRef.current !== activeConversationId) {
+      socket.emit('stop_typing', { conversationId: prevConvRef.current });
+    }
+    prevConvRef.current = activeConversationId;
     clearTypingTimers();
+    setIsTyping(false);
   }, [activeConversationId, clearTypingTimers]);
 
   const formatLastMessageTime = (value?: string): string => {
@@ -139,23 +146,30 @@ const App: React.FC = () => {
       if (data.message.senderId !== currentUser?._id) {
         if (data.conversationId === activeConversationId) {
           setIsTyping(false);
+          api.put(`/chat/messages/${data.conversationId}/read`).catch(() => {});
         } else {
           dispatch(incrementUnread(data.conversationId));
         }
       }
     });
 
-    socket.on('messages_read', (data: { conversationId: string }) => {
+    socket.on('messages_read', (data: { conversationId: string; userId: string }) => {
       if (pendingReadReceiptsRef.current.has(data.conversationId)) {
         pendingReadReceiptsRef.current.delete(data.conversationId);
         return;
       }
-      dispatch(markMessagesRead(data.conversationId));
+      dispatch(markMessagesRead({ conversationId: data.conversationId, readerId: data.userId }));
     });
 
-    socket.on('user_typing', (data: { conversationId: string; isTyping: boolean }) => {
-      if (data.conversationId === activeConversationId) {
-        setIsTyping(data.isTyping);
+    socket.on('user_typing', (data: { conversationId: string; userId: string; isTyping?: boolean }) => {
+      if (data.conversationId === activeConversationId && data.userId !== currentUser?._id) {
+        setIsTyping(data.isTyping !== false);
+      }
+    });
+
+    socket.on('user_stop_typing', (data: { conversationId: string; userId: string }) => {
+      if (data.conversationId === activeConversationId && data.userId !== currentUser?._id) {
+        setIsTyping(false);
       }
     });
 
@@ -174,6 +188,7 @@ const App: React.FC = () => {
       socket.off('connect');
       socket.off('receive_message');
       socket.off('user_typing');
+      socket.off('user_stop_typing');
       socket.off('user_status_changed');
       socket.off('messages_read');
     };
@@ -274,11 +289,6 @@ const App: React.FC = () => {
         ...savedMessage,
         timestamp: new Date(savedMessage.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
-
-      socket.emit('send_message', {
-        conversationId: activeConversationId,
-        text
-      });
 
       dispatch(addMessage({ conversationId: activeConversationId, message: messageData }));
 
