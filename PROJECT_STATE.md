@@ -1,7 +1,7 @@
 # Nexus Chat — Project State
 
 > Last Updated: <YYYY-MM-DD>
-> Current Stage: Stage 6 — Gemini Proxy
+> Current Stage: Stage 7 — Infra Hardening + Tests
 > Overall Status: 🟠 In Progress
 
 ## Stack
@@ -134,4 +134,9 @@ Frontend (.env): `VITE_API_URL`, `VITE_SOCKET_URL`, `GEMINI_API_KEY`
 - FEAT-05 frontend: `services/geminiService.ts` `getGeminiResponse(conversationId, prompt)` now POSTs `/ai/chat` via the axios `api` client and returns `{ reply, message }`; no direct Google calls.
 - `types.ts`: `User.isBot?: boolean` added. `NewChatModal` sorts bot users first so "Nexus Bot" is easy to start a chat with.
 - `App.tsx` `handleSendMessage`: when the active conversation includes a bot participant, calls `getGeminiResponse` after the user message is saved and dispatches `addMessage` with the persisted bot reply (deduped by `_id`; socket `receive_message` also delivers it).
+- `vite build` passes.
+
+### 2026-12-31 — Stage 7 (frontend portion): Cleanup + Mobile Responsive
+- IMP-09: Removed `node-fetch` dependency and deprecated `@types/socket.io-client` devDep; deleted unused `constants.ts` mock data (`geminiService.ts` kept — wired via `POST /api/ai/chat`).
+- IMP-10: `App.tsx` sidebar is now collapsible below `lg`: `sidebarOpen` state, hamburger toggle in chat header (`lg:hidden`), close button + backdrop in sidebar, "Browse conversations" button in empty state; sidebar is `fixed inset-y-0 left-0 w-full` overlay on mobile and `lg:static lg:w-[380px]` on desktop. Selecting a conversation auto-closes it on mobile.
 - `vite build` passes.
